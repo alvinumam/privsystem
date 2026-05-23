@@ -1,0 +1,6 @@
+{
+  "name": "privsystem",
+  "dependencies": {
+    "firebase": "^10.0.0"
+  }
+}

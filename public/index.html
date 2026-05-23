@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrivShield — Registrasi Wajah</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0 }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f0f0f;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      background: #1a1a1a;
+      border-radius: 16px;
+      padding: 32px 24px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+    .logo { text-align: center; margin-bottom: 24px }
+    .logo h1 { font-size: 24px; color: #25d366 }
+    .logo p { font-size: 13px; color: #888; margin-top: 4px }
+    .step {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .step.active { display: flex }
+    label { font-size: 13px; color: #aaa; margin-bottom: 4px; display: block }
+    input {
+      width: 100%;
+      padding: 12px;
+      background: #2a2a2a;
+      border: 1px solid #333;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 15px;
+    }
+    input:focus { outline: none; border-color: #25d366 }
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #25d366;
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed }
+    button:hover:not(:disabled) { opacity: 0.9 }
+    .camera-wrap {
+      position: relative;
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      aspect-ratio: 4/3;
+    }
+    video, canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    canvas { display: none }
+    .overlay {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 200px;
+      height: 200px;
+      border: 3px solid #25d366;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .info-box {
+      background: #2a2a2a;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 13px;
+      color: #aaa;
+      line-height: 1.6;
+    }
+    .info-box strong { color: #25d366 }
+    .status {
+      text-align: center;
+      font-size: 13px;
+      color: #888;
+      min-height: 20px;
+    }
+    .status.error { color: #ff4444 }
+    .status.success { color: #25d366 }
+    .preview-img {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid #25d366;
+      margin: 0 auto;
+      display: block;
+    }
+    .step-indicator {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #333;
+      transition: background 0.3s;
+    }
+    .dot.active { background: #25d366 }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <h1>🛡️ PrivShield</h1>
+    <p>Sistem Perlindungan Wajah Grup</p>
+  </div>
+
+  <div class="step-indicator">
+    <div class="dot active" id="dot1"></div>
+    <div class="dot" id="dot2"></div>
+    <div class="dot" id="dot3"></div>
+  </div>
+
+  <!-- Step 1: Verifikasi Token -->
+  <div class="step active" id="step1">
+    <div class="info-box">
+      Halaman ini <strong>khusus untukmu</strong>. Jangan bagikan link ini ke siapapun.
+    </div>
+    <div>
+      <label>Nama Lengkap</label>
+      <input type="text" id="inputNama" placeholder="Masukkan namamu" />
+    </div>
+    <div class="status" id="status1"></div>
+    <button onclick="nextStep1()">Lanjut →</button>
+  </div>
+
+  <!-- Step 2: Ambil Foto Wajah -->
+  <div class="step" id="step2">
+    <div class="info-box">
+      Posisikan wajahmu di dalam lingkaran. Pastikan pencahayaan cukup dan wajah terlihat jelas.
+    </div>
+    <div class="camera-wrap">
+      <video id="video" autoplay playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div class="overlay"></div>
+    </div>
+    <div class="status" id="status2">Memuat kamera...</div>
+    <button id="btnCapture" onclick="capturePhoto()" disabled>📸 Ambil Foto</button>
+  </div>
+
+  <!-- Step 3: Konfirmasi & Submit -->
+  <div class="step" id="step3">
+    <div class="info-box">
+      Pastikan foto wajahmu terlihat jelas sebelum mendaftar.
+    </div>
+    <img id="previewImg" class="preview-img" src="" alt="Preview" />
+    <div class="status" id="status3"></div>
+    <button onclick="goBack()">← Ulangi Foto</button>
+    <button id="btnSubmit" onclick="submitRegistration()">✅ Daftar Sekarang</button>
+  </div>
+
+</div>
+
+<script>
+  // Ambil token dari URL
+  const params = new URLSearchParams(window.location.search)
+  const token = params.get('token')
+  const phone = params.get('phone')
+
+  let capturedBlob = null
+  let userName = ''
+  let stream = null
+
+  // Validasi token
+  if (!token || !phone) {
+    document.querySelector('.card').innerHTML = `
+      <div style="text-align:center;padding:40px">
+        <div style="font-size:48px">⛔</div>
+        <h2 style="margin-top:16px;color:#ff4444">Link Tidak Valid</h2>
+        <p style="color:#888;margin-top:8px">Link ini tidak valid atau sudah kadaluarsa.</p>
+      </div>
+    `
+  }
+
+  function setDot(n) {
+    for (let i = 1; i <= 3; i++) {
+      document.getElementById(`dot${i}`).classList.toggle('active', i === n)
+    }
+  }
+
+  function nextStep1() {
+    const nama = document.getElementById('inputNama').value.trim()
+    if (!nama) {
+      document.getElementById('status1').textContent = '❌ Masukkan namamu dulu.'
+      document.getElementById('status1').className = 'status error'
+      return
+    }
+    userName = nama
+    document.getElementById('step1').classList.remove('active')
+    document.getElementById('step2').classList.add('active')
+    setDot(2)
+    startCamera()
+  }
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: 640, height: 480 }
+      })
+      const video = document.getElementById('video')
+      video.srcObject = stream
+      video.onloadedmetadata = () => {
+        document.getElementById('status2').textContent = 'Kamera aktif. Posisikan wajahmu.'
+        document.getElementById('btnCapture').disabled = false
+      }
+    } catch (e) {
+      document.getElementById('status2').textContent = '❌ Gagal akses kamera.'
+      document.getElementById('status2').className = 'status error'
+    }
+  }
+
+  function capturePhoto() {
+    const video = document.getElementById('video')
+    const canvas = document.getElementById('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    canvas.getContext('2d').drawImage(video, 0, 0)
+
+    canvas.toBlob(blob => {
+      capturedBlob = blob
+      const url = URL.createObjectURL(blob)
+      document.getElementById('previewImg').src = url
+
+      // Stop kamera
+      if (stream) stream.getTracks().forEach(t => t.stop())
+
+      document.getElementById('step2').classList.remove('active')
+      document.getElementById('step3').classList.add('active')
+      setDot(3)
+    }, 'image/jpeg', 0.9)
+  }
+
+  function goBack() {
+    capturedBlob = null
+    document.getElementById('step3').classList.remove('active')
+    document.getElementById('step2').classList.add('active')
+    setDot(2)
+    startCamera()
+  }
+
+  async function submitRegistration() {
+    if (!capturedBlob) return
+
+    const btn = document.getElementById('btnSubmit')
+    const status = document.getElementById('status3')
+    btn.disabled = true
+    status.textContent = '⏳ Mengupload foto...'
+    status.className = 'status'
+
+    try {
+      // Upload ke Cloudinary
+      const formData = new FormData()
+      formData.append('file', capturedBlob, 'face.jpg')
+      formData.append('upload_preset', 'privsystem')
+      formData.append('cloud_name', 'djy3qzqtq')
+      formData.append('folder', 'privsystem/faces')
+      formData.append('public_id', `face_${phone}_${Date.now()}`)
+
+      const cloudRes = await fetch('https://api.cloudinary.com/v1_1/djy3qzqtq/image/upload', {
+        method: 'POST',
+        body: formData
+      })
+      const cloudData = await cloudRes.json()
+
+      if (!cloudData.secure_url) throw new Error('Upload gagal')
+
+      status.textContent = '⏳ Menyimpan data...'
+
+      // Simpan ke Firebase via API
+      const saveRes = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token,
+          phone,
+          name: userName,
+          faceUrl: cloudData.secure_url,
+          publicId: cloudData.public_id
+        })
+      })
+
+      const saveData = await saveRes.json()
+      if (!saveData.ok) throw new Error(saveData.error || 'Gagal simpan')
+
+      status.textContent = '✅ Berhasil! Wajahmu sudah terdaftar dan dilindungi.'
+      status.className = 'status success'
+      btn.textContent = '✅ Terdaftar!'
+
+      document.querySelector('.card').innerHTML = `
+        <div style="text-align:center;padding:40px">
+          <div style="font-size:64px">🛡️</div>
+          <h2 style="margin-top:16px;color:#25d366">Berhasil Terdaftar!</h2>
+          <p style="color:#888;margin-top:8px">Halo <strong style="color:#fff">${userName}</strong>!</p>
+          <p style="color:#888;margin-top:8px">Wajahmu sudah dilindungi di grup. Sekarang kamu bisa kembali ke WhatsApp.</p>
+        </div>
+      `
+
+    } catch (e) {
+      status.textContent = '❌ ' + (e.message || 'Terjadi kesalahan.')
+      status.className = 'status error'
+      btn.disabled = false
+    }
+  }
+</script>
+</body>
+</html>
